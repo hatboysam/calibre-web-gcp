@@ -53,6 +53,8 @@ locals {
     "run.googleapis.com",
     "artifactregistry.googleapis.com",
     "iam.googleapis.com",
+    "compute.googleapis.com",
+    "certificatemanager.googleapis.com",
   ])
 
   image = var.image != "" ? var.image : "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.calibre_web.repository_id}/calibre-web:latest"

@@ -1,0 +1,24 @@
+# Copy to terraform.tfvars and fill in your values.
+
+# GCP project ID that will host Calibre-Web.
+project_id = "your-gcp-project-id"
+
+# Use an Always Free eligible region: us-central1, us-west1, or us-east1.
+region = "us-central1"
+
+# Globally unique prefix; the bucket will be named "<name_prefix>-calibre-cloud".
+# Lowercase letters, digits, and hyphens only (3-48 characters).
+name_prefix = "your-unique-prefix"
+
+# Artifact Registry image URI. Must live in the repository Terraform creates:
+#   <region>-docker.pkg.dev/<project_id>/calibre-web/calibre-web:latest
+# Leave empty to use that default, or pin a tag/digest for reproducible deploys.
+image = ""
+
+# Optional custom domain (e.g. "calibre.example.com"). Verify the domain first:
+#   gcloud domains verify example.com
+# Then set custom_domain and re-run `terraform apply`; Terraform outputs the
+# DNS records (usually a CNAME to ghs.googlehosted.com) to add at your DNS
+# provider. For Google-managed certificates, keep the record DNS-only (grey
+# cloud in Cloudflare) until the certificate is active.
+custom_domain = ""

@@ -1,0 +1,20 @@
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Terraform
+infra/.terraform/
+infra/*.tfstate
+infra/*.tfstate.*
+infra/terraform.tfvars
+infra/crash.log
+infra/override.tf
+infra/override.tf.json
+
+# Local builds / logs
+container/calibre-launcher
+*.log
+smoke/
+calibre-backup/

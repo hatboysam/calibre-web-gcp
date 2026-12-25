@@ -1,14 +1,20 @@
-"""Work around GCS FUSE metadata errors during cross-filesystem file moves.
+"""Work around GCS FUSE quirks in Calibre-Web file operations.
 
-Calibre-Web moves uploaded books from /tmp to the GCS FUSE mount with
-shutil.move(). Because /tmp and /mnt/gcs are different filesystems, Python
-falls back to copy2(), which copies the bytes and then calls copystat() to
-replicate mode/timestamps. GCS FUSE can reject those metadata updates
-(EPERM/EACCES/EINVAL/ENOTSUP), causing Calibre-Web to abort the move and record
-the wrong book path even though the file was already written.
+1. Uploads: Calibre-Web moves uploaded books from /tmp to the GCS FUSE mount
+   with shutil.move(). Because /tmp and /mnt/gcs are different filesystems,
+   Python falls back to copy2(), which copies the bytes and then calls
+   copystat() to replicate mode/timestamps. GCS FUSE can reject those metadata
+   updates (EPERM/EACCES/EINVAL/ENOTSUP), causing Calibre-Web to abort the move
+   and record the wrong book path even though the file was already written.
 
-Ignoring metadata-copy failures only for destinations on the GCS mount keeps
-the actual file contents and book paths intact.
+2. Deletions: GCS FUSE directories are virtual/implicit. After Calibre-Web
+   deletes all files inside a book folder, the folder can disappear immediately;
+   the following shutil.rmtree()/os.listdir() then raises FileNotFoundError and
+   deletion is reported as failed even though the files are gone.
+
+Ignoring metadata-copy failures and treating a vanished directory as empty are
+limited to destinations under the GCS mount so normal filesystem behavior is
+preserved everywhere else.
 """
 
 import errno
@@ -54,3 +60,29 @@ def _copystat_ignoring_gcs_metadata_errors(src, dst, *, follow_symlinks=True):
 
 
 shutil.copystat = _copystat_ignoring_gcs_metadata_errors
+
+
+_ORIG_RMTREE = shutil.rmtree
+_ORIG_LISTDIR = os.listdir
+
+
+def _rmtree_ignoring_vanished_gcs_dir(path, *args, **kwargs):
+    try:
+        return _ORIG_RMTREE(path, *args, **kwargs)
+    except FileNotFoundError:
+        if _is_under_gcs_mount(path):
+            return None
+        raise
+
+
+def _listdir_missing_gcs_dir_is_empty(path="."):
+    try:
+        return _ORIG_LISTDIR(path)
+    except FileNotFoundError:
+        if _is_under_gcs_mount(path):
+            return []
+        raise
+
+
+shutil.rmtree = _rmtree_ignoring_vanished_gcs_dir
+os.listdir = _listdir_missing_gcs_dir_is_empty

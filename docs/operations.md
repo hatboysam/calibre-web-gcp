@@ -88,6 +88,12 @@ Everything here is optional detail beyond the setup steps in the [README](../REA
 - The Cloud Run service is publicly invokable by design so OPDS and Kobo clients can reach it; Calibre-Web enforces its own authentication.
 - Change the default `admin` / `admin123` credentials immediately and keep **Enable Anonymous Browsing** disabled.
 - The bucket is private with uniform bucket-level access and public access prevention enforced. The runtime service account only has `roles/storage.objectUser` on that bucket.
+- Crawler/indexer controls are built into `calibre-launcher`:
+  - `/robots.txt` returns `User-agent: * / Disallow: /`.
+  - Every response sends `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex`.
+  - Requests with known search/AI crawler User-Agent tokens (`GPTBot`, `ClaudeBot`, `Googlebot`, `bingbot`, `CCBot`, `PerplexityBot`, generic `bot`/`crawler`/`spider`, etc.) get HTTP 403 before reaching Calibre-Web.
+  - Normal browsers, KOReader, and Kobo clients are unaffected.
+- These are best-effort deterrents because User-Agent and robots.txt can be ignored or spoofed. For IP-level/edge blocking, put Cloudflare (or another reverse proxy/WAF with bot controls) in front; note that Cloudflare proxying can interfere with Google-managed Cloud Run certificates, so it needs validating before enabling orange-cloud proxy.
 - Never commit `infra/terraform.tfvars`, state files, or credentials; they are ignored by git.
 
 ## Local development and testing

@@ -232,6 +232,62 @@ func TestProxyInjectsSchemeHeaders(t *testing.T) {
 	}
 }
 
+func TestRobotsNoIndexAndBotBlocking(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, "proxied")
+	}))
+	defer upstream.Close()
+	handler := newHandler(strings.TrimPrefix(upstream.URL, "http://"))
+
+	// robots.txt denies all crawling.
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/robots.txt", nil))
+	if rec.Code != http.StatusOK || rec.Body.String() != "User-agent: *\nDisallow: /\n" {
+		t.Fatalf("robots.txt = %d %q", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("X-Robots-Tag") != noIndexHeader {
+		t.Fatalf("robots X-Robots-Tag = %q", rec.Header().Get("X-Robots-Tag"))
+	}
+
+	// Search/AI crawlers are rejected before reaching Calibre-Web.
+	for _, ua := range []string{
+		"GPTBot/1.0",
+		"ClaudeBot/1.0",
+		"Googlebot/2.1 (+http://www.google.com/bot.html)",
+		"bingbot/2.0",
+		"CCBot/2.0",
+		"PerplexityBot/1.0",
+		"Some random crawler",
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/opds", nil)
+		req.Header.Set("User-Agent", ua)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("crawler %q got %d, want 403", ua, rec.Code)
+		}
+	}
+
+	// Normal browser and KOReader/Kobo clients still reach the upstream, with
+	// X-Robots-Tag applied even though upstream doesn't send it.
+	for _, ua := range []string{
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+		"KOReader/2026.07.1",
+		"Kobo/4.38",
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/login", nil)
+		req.Header.Set("User-Agent", ua)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || rec.Body.String() != "proxied" {
+			t.Fatalf("normal client %q got %d %q", ua, rec.Code, rec.Body.String())
+		}
+		if rec.Header().Get("X-Robots-Tag") != noIndexHeader {
+			t.Fatalf("normal client %q missing X-Robots-Tag: %q", ua, rec.Header().Get("X-Robots-Tag"))
+		}
+	}
+}
+
 func TestHealthz(t *testing.T) {
 	// Closed port -> 503 while Calibre-Web is booting.
 	closed, err := net.Listen("tcp", "127.0.0.1:0")

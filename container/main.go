@@ -428,10 +428,54 @@ func healthzHandler(cpsAddr string) http.HandlerFunc {
 	}
 }
 
+const robotsTxt = "User-agent: *\nDisallow: /\n"
+
+const noIndexHeader = "noindex, nofollow, noarchive, nosnippet, noimageindex"
+
+// crawlerUserAgentTokens blocks common search/AI crawlers and generic bot
+// agents. Normal browsers, KOReader, and Kobo clients do not contain these
+// tokens. User-Agent checks are best-effort; robots.txt and X-Robots-Tag are
+// the standards-based signals for well-behaved indexers.
+var crawlerUserAgentTokens = []string{
+	// AI crawlers / training and assistant agents
+	"gptbot", "oai-searchbot", "chatgpt-user",
+	"claudebot", "claude-web", "anthropic-ai",
+	"google-extended", "ccbot", "perplexitybot", "perplexity-user",
+	"bytespider", "amazonbot", "applebot", "applebot-extended",
+	"meta-externalagent", "facebookexternalhit", "facebookbot",
+	"duckassistbot", "cohere-ai", "diffbot", "omgilibot", "imagesiftbot",
+	"youbot", "ai2bot", "petalbot", "timpibot", "webzio-extended",
+	// Generic crawler markers (also catch Googlebot, Bingbot, etc.)
+	"bot", "crawler", "spider", "scrapy", "httrack", "headlesschrome",
+}
+
+func isCrawler(userAgent string) bool {
+	ua := strings.ToLower(userAgent)
+	for _, token := range crawlerUserAgentTokens {
+		if strings.Contains(ua, token) {
+			return true
+		}
+	}
+	return false
+}
+
 func newHandler(cpsAddr string) http.Handler {
 	proxy := newProxy(cpsAddr)
 	healthz := healthzHandler(cpsAddr)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Robots-Tag", noIndexHeader)
+
+		if isCrawler(r.UserAgent()) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+
+		if r.URL.Path == "/robots.txt" && r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = io.WriteString(w, robotsTxt)
+			return
+		}
+
 		if r.URL.Path == "/healthz" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 			healthz(w, r)
 			return
